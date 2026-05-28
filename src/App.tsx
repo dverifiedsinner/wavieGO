@@ -34,7 +34,8 @@ import {
   ShieldAlert,
   UserCheck,
   Camera,
-  Smile
+  Smile,
+  LogOut
 } from "lucide-react";
 import {
   WavieState,
@@ -292,6 +293,7 @@ export default function App() {
 
   // Search filter for transactions
   const [txSearch, setTxSearch] = useState("");
+  const [chatSearch, setChatSearch] = useState("");
 
   // --- ADMIN PORTAL STATE ---
   const [isAdminMode, setIsAdminMode] = useState(false);
@@ -1309,6 +1311,131 @@ export default function App() {
     triggerToast(`Card is now ${!currentlyFrozen ? "FROZEN" : "UNFROZEN"}`);
   };
 
+  const handlePurchaseVTU = (phone: string, carrier: "MTN" | "Airtel" | "Glo" | "9mobile", service: "airtime" | "data", amount: number) => {
+    if (state.nairaWallet.balance >= amount) {
+      const newVtu: VTUPurchase = {
+        id: `vtu-${Date.now()}`,
+        phone: phone,
+        provider: carrier,
+        service: service,
+        amount: amount,
+        details: service === "data" ? "3GB Premium Plan" : "Airtime Recharge",
+        date: new Date().toISOString().replace("T", " ").substring(0, 16)
+      };
+      setState((prev) => ({
+        ...prev,
+        nairaWallet: { ...prev.nairaWallet, balance: prev.nairaWallet.balance - amount },
+        vtuPurchases: [newVtu, ...prev.vtuPurchases],
+        transactions: [
+          {
+            id: `tx-vtu-${Date.now()}`,
+            type: "VTU Payment",
+            description: `${carrier} ${service.toUpperCase()} on ${phone}`,
+            amount: -amount,
+            currency: "NGN",
+            date: new Date().toISOString().replace("T", " ").substring(0, 16),
+            status: "Completed"
+          },
+          ...prev.transactions
+        ]
+      }));
+      triggerToast(`📱 Recharge successful! ${carrier} ${service} sent to ${phone}.`);
+    } else {
+      triggerToast(`⚠️ Insufficient Naira balance to process VTU topup.`);
+    }
+  };
+
+  const handleTradeCrypto = (type: "buy" | "sell", coin: "BTC" | "USDT" | "ETH", amount: number, nairaCost: number) => {
+    if (type === "buy") {
+      if (state.nairaWallet.balance >= nairaCost) {
+        setState((prev) => ({
+          ...prev,
+          nairaWallet: { ...prev.nairaWallet, balance: prev.nairaWallet.balance - nairaCost },
+          cryptoWallet: {
+            ...prev.cryptoWallet,
+            [coin]: (prev.cryptoWallet[coin] || 0) + amount
+          },
+          transactions: [
+            {
+              id: `tx-cry-${Date.now()}`,
+              type: "Buy Crypto",
+              description: `Bought ${amount} ${coin}`,
+              amount: -nairaCost,
+              currency: "NGN",
+              date: new Date().toISOString().replace("T", " ").substring(0, 16),
+              status: "Completed"
+            },
+            ...prev.transactions
+          ]
+        }));
+        triggerToast(`🪙 Successfully bought ${amount} ${coin}!`);
+      } else {
+        triggerToast(`⚠️ Insufficient Naira to allocate ₦${nairaCost.toLocaleString()}`);
+      }
+    } else {
+      if (state.cryptoWallet[coin] >= amount) {
+        setState((prev) => ({
+          ...prev,
+          nairaWallet: { ...prev.nairaWallet, balance: prev.nairaWallet.balance + nairaCost },
+          cryptoWallet: {
+            ...prev.cryptoWallet,
+            [coin]: (prev.cryptoWallet[coin] || 0) - amount
+          },
+          transactions: [
+            {
+              id: `tx-cry-sell-${Date.now()}`,
+              type: "Sell Crypto",
+              description: `Sold ${amount} ${coin}`,
+              amount: nairaCost,
+              currency: "NGN",
+              date: new Date().toISOString().replace("T", " ").substring(0, 16),
+              status: "Completed"
+            },
+            ...prev.transactions
+          ]
+        }));
+        triggerToast(`🪙 Successfully sold ${amount} ${coin}!`);
+      } else {
+        triggerToast(`⚠️ Insufficient crypto asset balance.`);
+      }
+    }
+  };
+
+  const handleAddCampaignSelected = (platform: "instagram" | "tiktok" | "twitter" | "facebook", handle: string, count: number, cost: number) => {
+    if (state.nairaWallet.balance >= cost) {
+      const newBoost: SocialBoost = {
+        id: `boost-${Date.now()}`,
+        platform: platform,
+        handle: handle,
+        count: count,
+        cost: cost,
+        progress: 10,
+        status: "Active",
+        date: new Date().toISOString().replace("T", " ").substring(0, 16)
+      };
+      setState((prev) => ({
+        ...prev,
+        nairaWallet: { ...prev.nairaWallet, balance: prev.nairaWallet.balance - cost },
+        socialBoosts: [newBoost, ...prev.socialBoosts],
+        transactions: [
+          {
+            id: `tx-boost-${Date.now()}`,
+            type: "Social Boost Hub",
+            description: `${platform.toUpperCase()} follower boost for ${handle}`,
+            amount: -cost,
+            currency: "NGN",
+            date: new Date().toISOString().replace("T", " ").substring(0, 15),
+            status: "Completed"
+          },
+          ...prev.transactions
+        ]
+      }));
+      triggerToast(`🚀 SMM Campaign launch active for ${handle}!`);
+    } else {
+      triggerToast(`⚠️ Insufficient Naira balance.`);
+    }
+  };
+
   // Simulate audio voice notes sending
   const [isSimulatingAudio, setIsSimulatingAudio] = useState(false);
   const triggerAudioNoteSimulation = () => {
@@ -1442,281 +1569,197 @@ export default function App() {
 
       {/* Main Container mirroring "Professional Polish" specifications */}
       <div className="w-full max-w-[1440px] xl:h-[860px] h-auto bg-slate-50 flex flex-col xl:flex-row font-sans overflow-hidden border border-slate-800/10 rounded-none lg:rounded-[28px] shadow-2xl relative">
-        {/* ================= LEFT SIDEBAR: PROFILE & WALLETS ================= */}
-        <aside className="w-full xl:w-85 bg-white border-r border-[#f4f6f4] flex flex-col p-6.5 shrink-0 overflow-y-auto scrollbar-none justify-between">
-          <div>
-            {/* Main Logo Header */}
-            <div className="flex items-center justify-between mb-7.5">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-[#075E54] rounded-xl flex items-center justify-center text-white font-extrabold text-lg tracking-wide shadow-md">
-                  W
-                </div>
-                <div>
-                  <span className="font-extrabold text-[#0B1E12] text-lg tracking-tight block leading-tight">WavieBank</span>
-                  <span className="text-[9.5px] text-slate-400 font-mono font-bold tracking-wider uppercase block">AI Digital Core</span>
-                </div>
-              </div>
-              
-              {/* Online pulse indicator */}
-              <div className="flex items-center gap-2 bg-emerald-50/80 px-2 py-1 rounded-full border border-emerald-100">
-                <span className="flex h-2 w-2 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                </span>
-                <span className="text-[9px] font-bold text-emerald-700 uppercase font-mono">Live</span>
-              </div>
-            </div>
-
-            {/* Admin Switch Board Console */}
-            <div className="mb-5 p-3.5 bg-slate-50 rounded-2xl border border-slate-200/60 shadow-sm transition-all select-none">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-widest font-mono">BACK-OFFICE CONTROL</span>
-                {isAdminMode && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-bold text-amber-700 font-mono uppercase bg-amber-100 rounded px-1.5 py-0.5">ADMIN ON</span>
-                    <span className="flex h-2 w-2 relative">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                    </span>
-                  </div>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 tracking-tight leading-snug mb-2.5">
-                {isAdminMode 
-                  ? "Configure active API pipelines, pings, markups, & credentials in real time."
-                  : "Switch to back-office to check carrier statuses, configure api keys, swap API vendors, & check logs."}
-              </p>
-              <button
-                onClick={() => {
-                  setIsAdminMode(!isAdminMode);
-                  addAdminLog(isAdminMode ? "Returned to WhatsApp banking simulator." : "Opened Admin dashboard configurations view.");
-                }}
-                className={`w-full text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-2 border transition-all ${
-                  isAdminMode 
-                    ? "bg-amber-50 text-amber-800 hover:bg-amber-100 border-amber-250"
-                    : "bg-[#075E54] hover:bg-[#128C7E] text-white border-transparent shadow-sm cursor-pointer"
-                }`}
-              >
-                {isAdminMode ? (
-                  <>
-                    <Bot className="w-3.5 h-3.5" /> Close Admin Board
-                  </>
-                ) : (
-                  <>
-                    <ArrowUpDown className="w-3.5 h-3.5 rotate-90" /> Open Admin Dashboard
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="space-y-6 select-none mt-4 overflow-y-auto pr-0.5 max-h-[calc(100vh-340px)] scrollbar-none">
-            {/* Wallet balances */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <p className="text-[10.5px] font-extrabold text-slate-400 uppercase tracking-widest font-mono">Main Wallets</p>
-                <button
-                  onClick={() => setShowDepositModal(true)}
-                  className="text-[11px] text-[#075E54] hover:text-[#128C7E] font-bold flex items-center gap-1.5 bg-emerald-50/80 hover:bg-emerald-100 px-2.5 py-1.5 rounded-lg border border-emerald-100/50 transition-colors"
-                >
-                  <Plus className="w-3 h-3" /> Fund
-                </button>
-              </div>
-
-              {/* Naira Wallet Box */}
-              <div className="p-4.5 bg-gradient-to-tr from-[#0c2e22] to-[#124233] text-white rounded-[22px] shadow-lg border border-[#1b5c46] hover:shadow-xl transition-all relative overflow-hidden group mb-3.5">
-                <div className="absolute right-0 top-0 w-24 h-24 bg-white/5 rounded-full blur-xl group-hover:scale-125 transition-transform duration-700"></div>
-                <div className="flex justify-between items-center mb-1 relative z-10">
-                  <p className="text-[10px] opacity-80 uppercase tracking-wide font-bold font-mono">🇳🇬 Naira Wallet</p>
-                  <span className="text-[9px] bg-emerald-400/20 text-emerald-300 font-bold px-1.5 py-0.5 rounded tracking-wide font-mono">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-[26px] font-bold font-mono tracking-tight mt-1 mb-2 relative z-10">
-                  ₦{state.nairaWallet.balance.toLocaleString()}
-                  <span className="text-emerald-400 text-base">.00</span>
-                </h3>
-                <div className="mt-2.5 pt-2 border-t border-white/10 flex justify-between text-[9px] opacity-75 font-mono relative z-10">
-                  <span>No: {state.nairaWallet.accountNumber}</span>
-                  <span className="truncate max-w-[130px]">{state.nairaWallet.bankName.replace("WavieBank (", "").replace(")", "")}</span>
-                </div>
-              </div>
-
-              {/* Dollar Wallet Box */}
-              <div className="p-4.5 bg-gradient-to-tr from-[#0f2139] to-[#1a385c] text-white rounded-[22px] shadow-lg border border-[#214975] hover:shadow-xl transition-all relative overflow-hidden group">
-                <div className="absolute right-0 top-0 w-24 h-24 bg-blue-300/10 rounded-full blur-xl group-hover:scale-125 transition-transform duration-700"></div>
-                <div className="flex justify-between items-center mb-1 relative z-10">
-                  <p className="text-[10px] opacity-80 uppercase tracking-wide font-bold font-mono">🇺🇸 Dollar Wallet</p>
-                  <span className="text-[9px] bg-blue-500/20 text-blue-300 font-bold px-1.5 py-0.5 rounded tracking-wide font-mono">
-                    Global
-                  </span>
-                </div>
-                <h3 className="text-[26px] font-bold font-mono tracking-tight mt-1 mb-2 relative z-10">
-                  ${state.dollarWallet.balance.toLocaleString()}
-                  <span className="text-blue-300 text-base">.00</span>
-                </h3>
-                <div className="mt-2.5 pt-2 border-t border-white/10 flex justify-between text-[9px] opacity-75 font-mono relative z-10">
-                  <span>Routing: {state.dollarWallet.routingNumber}</span>
-                  <span className="truncate max-w-[110px]">Evolve Partner Bank</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Virtual Cards */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <p className="text-[10.5px] font-extrabold text-slate-450 uppercase tracking-widest font-mono">USD Virtual Cards</p>
-                <button
-                  onClick={() => setShowCardCreator(true)}
-                  className="text-[11.5px] text-[#075E54] hover:text-[#128C7E] font-extrabold flex items-center gap-1 bg-emerald-50/50 px-2.5 py-1 rounded-lg"
-                >
-                  <Plus className="w-3 h-3" /> Issue Card
-                </button>
-              </div>
-
-              {state.virtualCards.length === 0 ? (
-                <div className="p-5.5 bg-slate-50 border border-dashed border-slate-200 rounded-[20px] text-center">
-                  <CreditCard className="w-7 h-7 text-slate-355 mx-auto mb-2" />
-                  <p className="text-xs text-slate-505 font-bold">No Active Cards Issued</p>
-                  <button
-                    onClick={() => setShowCardCreator(true)}
-                    className="text-[10.5px] text-[#075E54] hover:underline font-bold mt-1"
-                  >
-                    Generate USD Visa Card
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3.5">
-                  {state.virtualCards.map((card) => (
-                    <div
-                      key={card.id}
-                      className={`relative h-[166px] w-full ${
-                        card.frozen
-                          ? "bg-gradient-to-tr from-[#334155] to-[#1e293b] border border-slate-700/50"
-                          : "bg-gradient-to-tr from-[#0a0d10] via-[#161a20] to-[#2b3038] border border-zinc-800"
-                      } rounded-[20px] p-4 text-white overflow-hidden shadow-lg transition-transform hover:scale-[1.01] flex flex-col justify-between`}
-                    >
-                      <div className="absolute -right-4 -bottom-4 w-28 h-28 bg-white/5 rounded-full blur-2xl pointer-events-none"></div>
-                      
-                      <div className="flex justify-between items-start relative z-10">
-                        <div>
-                          <p className="text-[8px] uppercase tracking-widest font-mono opacity-80 leading-none">Wavie Prestige</p>
-                          <p className="text-[11px] font-extrabold text-emerald-400 mt-1 font-mono tracking-tight">{card.label}</p>
-                        </div>
-                        <span className="text-[9.5px] font-black tracking-wider uppercase bg-white/10 px-2 py-0.5 rounded italic font-mono">
-                          {card.brand}
-                        </span>
-                      </div>
-
-                      {/* Metallic chip icon simulator */}
-                      <div className="flex items-center justify-between relative z-10 px-0.5">
-                        <div className="w-7.5 h-6 bg-gradient-to-tr from-amber-200 via-yellow-400 to-amber-600 rounded shadow-inner opacity-85 relative overflow-hidden flex flex-col justify-between p-0.5 pointer-events-none">
-                          <div className="flex justify-between">
-                            <span className="border-r border-b border-amber-900/20 w-3 h-2 block"></span>
-                            <span className="border-l border-b border-amber-900/20 w-3 h-2 block"></span>
-                          </div>
-                          <span className="border-t border-amber-900/20 h-1.5 block"></span>
-                        </div>
-                        
-                        <p className="text-[14px] font-mono tracking-[0.16em] text-slate-100 font-bold">{card.cardNumber}</p>
-                      </div>
-
-                      <div className="flex justify-between items-end relative z-10">
-                        <div>
-                          <p className="text-[7.5px] opacity-75 font-mono uppercase leading-none">Cardholder</p>
-                          <p className="text-[10px] font-bold tracking-tight text-white mt-1 uppercase truncate max-w-[140px]">{state.user.name}</p>
-                        </div>
-                        <div className="text-right flex items-center gap-2.5">
-                          <div>
-                            <p className="text-[7.5px] opacity-75 font-mono uppercase leading-none">Valid Thru / CVV</p>
-                            <p className="text-[10px] font-mono font-bold mt-1 text-slate-100">
-                              {card.expiry} • {card.cvv}
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => toggleFreezeCard(card.id, card.frozen)}
-                            className="bg-white/15 hover:bg-white/25 p-1.5 rounded-lg text-white transition-colors"
-                            title={card.frozen ? "Unfreeze Card" : "Freeze Card"}
-                          >
-                            {card.frozen ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      {card.frozen && (
-                        <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-[2.5px] flex flex-col items-center justify-center rounded-[20px] z-20">
-                          <Lock className="w-5 h-5 text-slate-300 mb-1" />
-                          <span className="text-[11px] font-extrabold uppercase tracking-widest text-white font-mono">Card Frozen</span>
-                          <button
-                            onClick={() => toggleFreezeCard(card.id, true)}
-                            className="text-[10px] font-bold text-emerald-300 hover:text-emerald-200 underline mt-1"
-                          >
-                            Tap to quick unfreeze
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Crypto Balances Section */}
-            <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl select-none">
-              <p className="text-[10.5px] font-extrabold text-slate-450 uppercase tracking-widest font-mono mb-2.5">Crypto Balances</p>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-white p-2 rounded-xl border border-slate-100 hover:scale-[1.03] transition-transform">
-                  <p className="text-[9px] text-orange-600 font-bold uppercase font-mono">BTC</p>
-                  <p className="text-[11.5px] font-mono font-extrabold text-slate-800 mt-0.5">{state.cryptoWallet.BTC.toFixed(3)}</p>
-                </div>
-                <div className="bg-white p-2 rounded-xl border border-slate-100 hover:scale-[1.03] transition-transform">
-                  <p className="text-[9px] text-teal-600 font-bold uppercase font-mono">USDT</p>
-                  <p className="text-[11.5px] font-mono font-extrabold text-slate-800 mt-0.5">${state.cryptoWallet.USDT}</p>
-                </div>
-                <div className="bg-white p-2 rounded-xl border border-slate-100 hover:scale-[1.03] transition-transform">
-                  <p className="text-[9px] text-indigo-600 font-bold uppercase font-mono">ETH</p>
-                  <p className="text-[11.5px] font-mono font-extrabold text-slate-800 mt-0.5">{state.cryptoWallet.ETH.toFixed(2)}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          </div>
-
-          {/* User profile section with KYC indicators */}
-          <div className="mt-6 pt-4.5 border-t border-slate-100 flex items-center justify-between select-none shrink-0">
+        {/* ================= LEFT SIDEBAR: WHATSAPP CHAT LIST ================= */}
+        <aside className="w-full xl:w-[380px] bg-white border-r border-[#e9edef] flex flex-col shrink-0 overflow-hidden h-full">
+          {/* PROFILE TOP BAR */}
+          <header className="bg-[#f0f2f5] px-4 py-3 flex items-center justify-between border-b border-[#e9edef] select-none shrink-0">
             <div className="flex items-center gap-3">
               <img
                 src={state.user.profilePic || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120"}
                 alt={state.user.name}
-                className="w-10 h-10 rounded-full object-cover border border-emerald-500/20 shadow-sm"
+                className="w-10 h-10 rounded-full object-cover border border-emerald-500/20"
+                referrerPolicy="no-referrer"
               />
               <div>
-                <p className="text-xs font-bold text-slate-800 tracking-tight leading-none uppercase">{state.user.name}</p>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <span
-                    className={`text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                      state.user.kycLevel === 3
-                        ? "bg-emerald-100 text-emerald-800"
-                        : state.user.kycLevel === 2
-                        ? "bg-blue-100 text-blue-800"
-                        : "bg-amber-100 text-amber-800 animate-pulse"
-                    }`}
-                  >
-                    Tier {state.user.kycLevel}
-                  </span>
-                  <span className="text-[9.5px] text-slate-450 font-semibold font-sans">Lagos, NG</span>
-                </div>
+                <p className="text-xs font-bold text-slate-800 uppercase leading-tight tracking-tight">{state.user.name}</p>
+                <span className="text-[9px] font-extrabold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded uppercase mt-0.5 block w-max leading-none">
+                  Tier {state.user.kycLevel}
+                </span>
               </div>
             </div>
 
-            {state.user.kycLevel < 3 && (
+            <div className="flex items-center gap-2">
+              {state.user.kycLevel < 3 && (
+                <button
+                  onClick={() => setShowKYCModal(true)}
+                  className="bg-[#075E54] hover:bg-[#128C7E] text-white text-[10px] font-black px-2.5 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all shrink-0"
+                  title="Verify BVN / NIN to upgrade Tier 3 limit"
+                >
+                  <UserCheck className="w-3" /> Upgrade
+                </button>
+              )}
               <button
-                onClick={() => setShowKYCModal(true)}
-                className="bg-[#075E54] hover:bg-[#128C7E] text-white text-[10.5px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all"
-                title="Verify BVN / NIN to upgrade tier limits"
+                onClick={handleLogout}
+                className="p-1.5 hover:bg-slate-200/85 rounded-full text-slate-600 transition-colors cursor-pointer shrink-0"
+                title="Sign Out"
               >
-                <UserCheck className="w-3.5 h-3.5" /> Upgrade
+                <LogOut className="w-4 h-4" />
               </button>
-            )}
+            </div>
+          </header>
+
+          {/* SEARCH BOX */}
+          <div className="bg-white p-2 border-b border-[#f0f2f5] select-none shrink-0">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search command or service chat..."
+                value={chatSearch}
+                onChange={(e) => setChatSearch(e.target.value)}
+                className="w-full bg-[#f0f2f5] text-xs text-slate-850 pl-10 pr-4 py-2 rounded-lg outline-none focus:bg-white focus:ring-1 focus:ring-emerald-500/30 font-sans border border-transparent focus:border-emerald-500/20"
+              />
+              {chatSearch && (
+                <button
+                  onClick={() => setChatSearch("")}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* CHATS ITERATION */}
+          <div className="flex-1 overflow-y-auto divide-y divide-[#f0f2f5] scrollbar-none bg-white">
+            {[
+              {
+                id: "dashboard",
+                name: "💬 Wavie AI Banking Bot",
+                desc: isTyping ? "Typing..." : "Ask me to fund, check rates, or issue...",
+                avatar: "🤖",
+                avatarBg: "bg-gradient-to-tr from-emerald-600 to-teal-700",
+                time: "Just now",
+                badge: "Verified"
+              },
+              {
+                id: "wallets",
+                name: "🇳🇬 Naira & USD Wallets",
+                desc: `Naira: ₦${state.nairaWallet.balance.toLocaleString()} • USD: $${state.dollarWallet.balance.toLocaleString()}`,
+                avatar: "🇳🇬",
+                avatarBg: "bg-emerald-800",
+                time: "Active"
+              },
+              {
+                id: "cards",
+                name: "💳 USD Virtual Cards Manager",
+                desc: state.virtualCards.length > 0
+                  ? `${state.virtualCards.length} Cards Active`
+                  : "Generate Prestige Visa Card...",
+                avatar: "💳",
+                avatarBg: "bg-indigo-900",
+                time: "Global"
+              },
+              {
+                id: "vtu",
+                name: "📱 Airtime, Data, VTU Portal",
+                desc: state.vtuPurchases?.length > 0
+                  ? `Last: ${state.vtuPurchases[0].provider} ${state.vtuPurchases[0].service}`
+                  : "Topup airtime or data instantly",
+                avatar: "📱",
+                avatarBg: "bg-sky-700",
+                time: "Sandbox"
+              },
+              {
+                id: "crypto",
+                name: "🪙 Crypto Brokerage Swap",
+                desc: `USDT: $${state.cryptoWallet.USDT} • BTC: ${state.cryptoWallet.BTC.toFixed(3)}`,
+                avatar: "🪙",
+                avatarBg: "bg-amber-600",
+                time: "Broker"
+              },
+              {
+                id: "smm",
+                name: "🚀 Social Media Booster",
+                desc: state.socialBoosts?.length > 0 
+                  ? `Active boosting campaigns` 
+                  : "Instant page followers campaigns...",
+                avatar: "🚀",
+                avatarBg: "bg-rose-600",
+                time: "API"
+              },
+              {
+                id: "ledger",
+                name: "📁 Compliance Audit Ledger",
+                desc: `${state.transactions.length} verified immutable logs`,
+                avatar: "📁",
+                avatarBg: "bg-slate-600",
+                time: "Secure"
+              },
+              {
+                id: "admin",
+                name: "🔧 API Vendor Back-Office",
+                desc: `Active API Nodes & JWTs`,
+                avatar: "🔧",
+                avatarBg: "bg-blue-900",
+                time: "Admin"
+              }
+            ]
+            .filter(chat =>
+              chat.name.toLowerCase().includes(chatSearch.toLowerCase()) ||
+              chat.desc.toLowerCase().includes(chatSearch.toLowerCase())
+            )
+            .map((chat) => {
+              const isActive = (activeTab === chat.id && !isAdminMode) || (chat.id === "admin" && isAdminMode);
+              return (
+                <button
+                  key={chat.id}
+                  onClick={() => {
+                    if (chat.id === "admin") {
+                      setIsAdminMode(true);
+                      setAdminActiveTab("cards");
+                    } else {
+                      setIsAdminMode(false);
+                      setActiveTab(chat.id as any);
+                    }
+                  }}
+                  className={`w-full text-left p-3.5 flex items-center gap-3.5 transition-colors cursor-pointer relative ${
+                    isActive ? "bg-slate-100" : "hover:bg-slate-50/70"
+                  }`}
+                >
+                  {isActive && (
+                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#128C7E]" />
+                  )}
+
+                  <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xl shadow-sm shrink-0 ${chat.avatarBg} text-white font-bold`}>
+                    {chat.avatar}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold text-slate-800 text-[13px] truncate tracking-tight flex items-center gap-1">
+                        {chat.name}
+                        {chat.id === "dashboard" && (
+                          <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block border-2 border-white" />
+                        )}
+                      </h4>
+                      <span className="text-[9.5px] text-slate-400 font-medium font-mono shrink-0">{chat.time}</span>
+                    </div>
+                    <p className="text-xs text-slate-500 truncate mt-0.5 leading-normal font-sans">
+                      {chat.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* BOTTOM BANNER */}
+          <div className="p-3 bg-emerald-50/50 border-t border-[#f0f2f5] text-[11px] text-[#075E54] select-none font-medium shrink-0">
+            <div className="flex items-center gap-1.5 leading-none">
+              <span className="h-1.5 w-1.5 bg-emerald-600 rounded-full animate-pulse" />
+              <span>Channels synchronized with Lagos node • 100% SLA</span>
+            </div>
           </div>
         </aside>
 
@@ -2419,234 +2462,287 @@ export default function App() {
           </main>
         ) : (
           <main className="flex-1 flex flex-col bg-[#e5ddd5] relative xl:h-full h-[600px] overflow-hidden">
-          {/* WhatsApp Header Mockup */}
-          <header className="bg-[#0b2b21] py-4 px-5 text-white flex items-center justify-between shadow-md z-10 shrink-0">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-inner relative">
-                <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full absolute bottom-0 right-0 border-2 border-white"></span>
-                <div className="w-8 h-8 bg-gradient-to-br from-teal-700 to-emerald-600 rounded-full flex items-center justify-center text-white font-extrabold text-xs font-mono">
-                  W
+            {/* WhatsApp Header Mockup */}
+            <header className="bg-[#0b2b21] py-4 px-5 text-white flex items-center justify-between shadow-md z-10 shrink-0 select-none">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-inner relative font-sans text-lg shrink-0">
+                  <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full absolute bottom-0 right-0 border-2 border-white"></span>
+                  <div className="w-8 h-8 bg-gradient-to-br from-teal-700 to-[#128C7E] rounded-full flex items-center justify-center text-white font-extrabold text-xs">
+                    {activeTab === "wallets" ? "🇳🇬" : activeTab === "cards" ? "💳" : activeTab === "vtu" ? "📱" : activeTab === "crypto" ? "🪙" : activeTab === "smm" ? "🚀" : activeTab === "ledger" ? "📁" : "🤖"}
+                  </div>
                 </div>
-              </div>
-              <div>
-                <h2 className="font-bold text-sm flex items-center gap-1.5 tracking-tight animate-fade">
-                  Wavie Digital Assistant
-                  <span className="text-[7.5px] bg-emerald-400/25 text-emerald-300 font-extrabold px-1.5 py-0.5 rounded uppercase tracking-widest flex items-center gap-0.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Verified
+                <div>
+                  <h2 className="font-bold text-sm flex items-center gap-1.5 tracking-tight animate-fade">
+                    {activeTab === "wallets" ? "🇳🇬 Naira & USD Wallets" : activeTab === "cards" ? "💳 USD Virtual Cards Manager" : activeTab === "vtu" ? "📱 Airtime, Data, VTU Portal" : activeTab === "crypto" ? "🪙 Crypto Brokerage Desk" : activeTab === "smm" ? "🚀 Social Media Booster" : activeTab === "ledger" ? "📁 Compliance Audit Ledger" : "💬 Wavie AI Banking Bot"}
+                    <span className="text-[7.5px] bg-emerald-400/25 text-emerald-350 font-extrabold px-1.5 py-0.5 rounded uppercase tracking-widest flex items-center gap-0.5 animate-pulse">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Active
+                    </span>
+                  </h2>
+                  <span className="text-[9.5px] text-emerald-300/80 font-mono font-medium block mt-0.5">
+                    {activeTab === "wallets" ? "Secured Instant Transfer & Balance Ledger Accounts" : activeTab === "cards" ? "Provision Enterprise Bridgecard Prepaid USD Engines" : activeTab === "vtu" ? "Lagos Network Node Carrier Airtime Dispatcher" : activeTab === "crypto" ? "Live OTC Automated Exchange Rates Swap" : activeTab === "smm" ? "Automated Bulk SMM Api Campaigns Console" : activeTab === "ledger" ? "Immutable Regulatory Logs Chain of Auth Audit" : "WavieBank Bot | Active Core Hub"}
                   </span>
-                </h2>
-                <span className="text-[9.5px] text-emerald-300/80 font-mono font-medium block mt-0.5">
-                  WavieBank Bot | Active Core
-                </span>
+                </div>
               </div>
-            </div>
-            
-            <div className="flex items-center gap-3.5">
-              <div className="hidden md:flex items-center gap-1 bg-[#128C7E]/20 text-[9.5px] px-2.5 py-1 rounded-md text-emerald-300 font-semibold border border-[#128C7E]/25 select-none font-mono">
-                CENTRAL SECURE API
-              </div>
-              <button
-                onClick={() => {
-                  setMessages([
-                    {
-                      id: "m-init",
-                      sender: "bot",
-                      text: "🔄 Chat re-initialized. What banking transaction can I trigger for you now?",
-                      timestamp: "Just now"
-                    }
-                  ]);
-                }}
-                className="hover:bg-emerald-900/60 p-2 rounded-lg text-emerald-200 transition-colors"
-                title="Restart Chat Session"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-            </div>
-          </header>
-
-          {/* Chat message feed holding high-fidelity WhatsApp styling */}
-          <div
-            className="flex-1 p-5.5 space-y-4.5 overflow-y-auto"
-            style={{
-              backgroundImage: "radial-gradient(circle at 1px 1px, rgba(11, 43, 33, 0.05) 1.2px, transparent 0)",
-              backgroundSize: "24px 24px",
-              backgroundColor: "#f4f6f4"
-            }}
-          >
-            {messages.map((msg) => {
-              const isMe = msg.sender === "user";
-              return (
-                <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
-                  <div
-                    className={`${
-                      isMe ? "bg-[#d9fdd3] rounded-tr-none text-slate-900" : "bg-white rounded-tl-none text-slate-800"
-                    } p-3.5 rounded-2xl shadow-sm max-w-[85%] border-b border-black/5 relative transition-all duration-300 animate-slideUp`}
+              
+              <div className="flex items-center gap-3.5">
+                {activeTab === "dashboard" && (
+                  <button
+                    onClick={() => {
+                      setMessages([
+                        {
+                          id: "m-init",
+                          sender: "bot",
+                          text: "🔄 Chat re-initialized. What banking transaction can I trigger for you now?",
+                          timestamp: "Just now"
+                        }
+                      ]);
+                    }}
+                    className="hover:bg-emerald-950/60 p-2 rounded-lg text-emerald-250 transition-colors cursor-pointer"
+                    title="Restart Chat Session"
                   >
-                    {!isMe && (
-                      <div className="flex items-center gap-1.5 mb-1 text-[10px] text-[#075E54] font-bold">
-                        <Bot className="w-3.5 h-3.5" />
-                        <span>Wavie Chat Core</span>
-                      </div>
-                    )}
+                    <RefreshCw className="w-4 h-4" />
+                  </button>
+                )}
+                <div className="hidden md:flex items-center gap-1 bg-[#128C7E]/20 text-[9.5px] px-2.5 py-1 rounded-md text-emerald-300 font-semibold border border-[#128C7E]/25 select-none font-mono">
+                  HTTPS SECURE Node
+                </div>
+              </div>
+            </header>
 
-                    {/* Speech message styling */}
-                    {msg.isAudio ? (
-                      <div className="flex items-center gap-3 py-1 bg-black/5 px-2 rounded-lg">
-                        <Volume2 className="w-4 h-4 text-[#075E54]" />
-                        <span className="text-xs italic text-slate-800">Voice command simulated:</span>
-                        <span className="text-xs font-mono font-bold text-slate-700">"{msg.text}"</span>
-                      </div>
-                    ) : (
-                      <div className="space-y-1">{parseBoldText(msg.text)}</div>
-                    )}
-
-                    <div className="flex items-center justify-end gap-1 mt-1.5 text-[9px] text-slate-400 font-semibold select-none">
-                      <span>{msg.timestamp}</span>
-                      {isMe && (
-                        <span>
-                          {msg.status === "read" ? (
-                            <CheckCheck className="w-3.5 h-3.5 text-sky-500" />
-                          ) : msg.status === "delivered" ? (
-                            <CheckCheck className="w-3.5 h-3.5 text-slate-400" />
-                          ) : (
-                            <Check className="w-3.5 h-3.5 text-slate-300" />
+            {/* DYNAMIC WHATSAPP CHANNEL INTERACTIVE VIEWWORKSPACE */}
+            {activeTab === "dashboard" ? (
+              <>
+                {/* Chat message feed holding high-fidelity WhatsApp styling */}
+                <div
+                  className="flex-1 p-5.5 space-y-4.5 overflow-y-auto"
+                  style={{
+                    backgroundImage: "radial-gradient(circle at 1px 1px, rgba(11, 43, 33, 0.05) 1.2px, transparent 0)",
+                    backgroundSize: "24px 24px",
+                    backgroundColor: "#f4f6f4"
+                  }}
+                >
+                  {messages.map((msg) => {
+                    const isMe = msg.sender === "user";
+                    return (
+                      <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                        <div
+                          className={`${
+                            isMe ? "bg-[#d9fdd3] rounded-tr-none text-slate-900" : "bg-white rounded-tl-none text-slate-800"
+                          } p-3.5 rounded-2xl shadow-sm max-w-[85%] border-b border-black/5 relative transition-all duration-300 animate-slideUp`}
+                        >
+                          {!isMe && (
+                            <div className="flex items-center gap-1.5 mb-1 text-[10px] text-[#075E54] font-bold">
+                              <Bot className="w-3.5 h-3.5" />
+                              <span>Wavie Chat Core</span>
+                            </div>
                           )}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
 
-            {/* Simulated intermediate agent steps executing backend state functions */}
-            {currentStepProgress && (
-              <div className="flex justify-start">
-                <div className="bg-white p-4 rounded-xl rounded-tl-none shadow-md max-w-[85%] border border-slate-200">
-                  <div className="flex items-center gap-2 mb-2 text-xs font-bold text-indigo-700">
-                    <Sparkles className="w-3.5 h-3.5 animate-spin" />
-                    <span>{currentStepProgress.message}</span>
-                  </div>
-                  <div className="space-y-2 pl-1">
-                    {currentStepProgress.steps.map((st, i) => (
-                      <div key={i} className="flex items-center gap-2 text-xs text-slate-600">
-                        {st.done ? (
-                          <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-[9px]">
-                            ✓
+                          {/* Speech message styling */}
+                          {msg.isAudio ? (
+                            <div className="flex items-center gap-3 py-1 bg-black/5 px-2 rounded-lg">
+                              <Volume2 className="w-4 h-4 text-[#075E54]" />
+                              <span className="text-xs italic text-slate-800">Voice command simulated:</span>
+                              <span className="text-xs font-mono font-bold text-slate-700">"{msg.text}"</span>
+                            </div>
+                          ) : (
+                            <div className="space-y-1">{parseBoldText(msg.text)}</div>
+                          )}
+
+                          <div className="flex items-center justify-end gap-1 mt-1.5 text-[9px] text-slate-400 font-semibold select-none">
+                            <span>{msg.timestamp}</span>
+                            {isMe && (
+                              <span>
+                                {msg.status === "read" ? (
+                                  <CheckCheck className="w-3.5 h-3.5 text-sky-500" />
+                                ) : msg.status === "delivered" ? (
+                                  <CheckCheck className="w-3.5 h-3.5 text-slate-400" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5 text-slate-300" />
+                                )}
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <div className="w-3.5 h-3.5 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin"></div>
-                        )}
-                        <span className={st.done ? "line-through opacity-75 font-mono" : "font-semibold"}>
-                          {st.text}
-                        </span>
+                        </div>
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })}
+
+                  {/* Simulated intermediate agent steps executing backend state functions */}
+                  {currentStepProgress && (
+                    <div className="flex justify-start">
+                      <div className="bg-white p-4 rounded-xl rounded-tl-none shadow-md max-w-[85%] border border-slate-200">
+                        <div className="flex items-center gap-2 mb-2 text-xs font-bold text-indigo-700">
+                          <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                          <span>{currentStepProgress.message}</span>
+                        </div>
+                        <div className="space-y-2 pl-1">
+                          {currentStepProgress.steps.map((st, i) => (
+                            <div key={i} className="flex items-center gap-2 text-xs text-slate-600">
+                              {st.done ? (
+                                <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-[9px]">
+                                  ✓
+                                </div>
+                              ) : (
+                                <div className="w-3.5 h-3.5 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin"></div>
+                              )}
+                              <span className={st.done ? "line-through opacity-75 font-mono" : "font-semibold"}>
+                                {st.text}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {isTyping && (
+                    <div className="flex justify-start">
+                      <div className="bg-white px-4 py-3 rounded-2xl rounded-tl-none shadow-sm flex items-center gap-2">
+                        <div className="flex space-x-1">
+                          <span className="w-1.5 h-1.5 bg-[#128C7E] rounded-full animate-bounce"></span>
+                          <span className="w-1.5 h-1.5 bg-[#128C7E] rounded-full animate-bounce [animation-delay:0.2s]"></span>
+                          <span className="w-1.5 h-1.5 bg-[#128C7E] rounded-full animate-bounce [animation-delay:0.4s]"></span>
+                        </div>
+                        <span className="text-[10px] uppercase font-mono font-bold text-slate-400">Agent typing...</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div ref={chatEndRef} />
                 </div>
-              </div>
-            )}
 
-            {isTyping && (
-              <div className="flex justify-start">
-                <div className="bg-white px-4 py-3 rounded-2xl rounded-tl-none shadow-sm flex items-center gap-2">
-                  <div className="flex space-x-1">
-                    <span className="w-1.5 h-1.5 bg-[#128C7E] rounded-full animate-bounce"></span>
-                    <span className="w-1.5 h-1.5 bg-[#128C7E] rounded-full animate-bounce [animation-delay:0.2s]"></span>
-                    <span className="w-1.5 h-1.5 bg-[#128C7E] rounded-full animate-bounce [animation-delay:0.4s]"></span>
-                  </div>
-                  <span className="text-[10px] uppercase font-mono font-bold text-slate-400">Agent typing...</span>
+                {/* Quick interactive helpers panel for easier sandbox testing */}
+                <div className="bg-[#f0ece3] px-4 py-2 border-t border-black/5 flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none select-none shrink-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">💡 Ask:</span>
+                  <button
+                    onClick={() => handleRecommendationClick("Check my balances")}
+                    className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all text-ellipsis overflow-hidden"
+                  >
+                    📊 Show Balances
+                  </button>
+                  <button
+                    onClick={() => handleRecommendationClick("Buy ₦5000 MTN data for +2348039281144")}
+                    className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
+                  >
+                    📱 Top-up ₦5,000 Data
+                  </button>
+                  <button
+                    onClick={() => handleRecommendationClick("Create dollar virtual card $150")}
+                    className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
+                  >
+                    💳 Standard Card creation
+                  </button>
+                  <button
+                    onClick={() => handleRecommendationClick("Boost my TikTok profile @cyber_tunde with 1000 followers")}
+                    className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
+                  >
+                    🚀 Boost Followers
+                  </button>
+                  <button
+                    onClick={() => handleRecommendationClick("How much is USDT/NGN today?")}
+                    className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
+                  >
+                    🪙 Rates check
+                  </button>
                 </div>
+
+                {/* Chat text input area styled like professional WhatsApp */}
+                <footer className="p-3 bg-[#f0f0f0] border-t border-slate-300 flex items-center gap-2.5 z-10 shrink-0">
+                  {/* Direct voice simulation helper */}
+                  <button
+                    onClick={triggerAudioNoteSimulation}
+                    disabled={isSimulatingAudio}
+                    className={`w-11 h-11 rounded-full shrink-0 flex items-center justify-center transition-colors shadow-sm cursor-pointer ${
+                      isSimulatingAudio ? "bg-red-500 text-white animate-pulse" : "bg-slate-200 hover:bg-slate-300 text-slate-600"
+                    }`}
+                    title="Simulate Voice Command (Audio Notes)"
+                  >
+                    <Mic className="w-5 h-5" />
+                  </button>
+
+                  {/* Manual Verification or Document upload simulator trigger */}
+                  <button
+                    onClick={() => setShowKYCModal(true)}
+                    className="w-11 h-11 rounded-full shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                    title="Simulate ID KYC Upload Document"
+                  >
+                    <Paperclip className="w-5 h-5" />
+                  </button>
+
+                  {/* Primary input field */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSendMessage(inputValue);
+                    }}
+                    className="flex-1 flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={inputValue}
+                      onChange={(e) => setInputValue(e.target.value)}
+                      placeholder="Type a natural banking command (e.g. Airtime, Transfer, Card)..."
+                      className="flex-grow bg-white border border-slate-200 focus:border-[#075E54] focus:ring-1 focus:ring-[#075E54] outline-none rounded-full px-5 py-3 text-sm text-slate-800 placeholder-slate-400 shadow-sm"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={!inputValue.trim()}
+                      className="w-12 h-12 rounded-full bg-[#128C7E] hover:bg-[#075E54] disabled:bg-slate-300 disabled:cursor-not-allowed text-white flex items-center justify-center shadow-md transition-transform shrink-0 cursor-pointer"
+                    >
+                      <Send className="w-5 h-5" />
+                    </button>
+                  </form>
+                </footer>
+              </>
+            ) : activeTab === "wallets" ? (
+              <div className="flex-1 overflow-y-auto bg-slate-50 relative h-full">
+                <WalletsVault
+                  nairaWallet={state.nairaWallet}
+                  dollarWallet={state.dollarWallet}
+                  onDeposit={(walletType, amt) => handleDepositAmount(walletType, amt)}
+                />
               </div>
-            )}
-
-            <div ref={chatEndRef} />
-          </div>
-
-          {/* Quick interactive helpers panel for easier sandbox testing */}
-          <div className="bg-[#f0ece3] px-4 py-2 border-t border-black/5 flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none select-none">
-            <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">💡 Ask:</span>
-            <button
-              onClick={() => handleRecommendationClick("Check my balances")}
-              className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all text-ellipsis overflow-hidden"
-            >
-              📊 Show Balances
-            </button>
-            <button
-              onClick={() => handleRecommendationClick("Buy ₦5000 MTN data for +2348039281144")}
-              className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
-            >
-              📱 Top-up ₦5,000 Data
-            </button>
-            <button
-              onClick={() => handleRecommendationClick("Create dollar virtual card $150")}
-              className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
-            >
-              💳 Standard Card creation
-            </button>
-            <button
-              onClick={() => handleRecommendationClick("Boost my TikTok profile @cyber_tunde with 1000 followers")}
-              className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
-            >
-              🚀 Boost Followers
-            </button>
-            <button
-              onClick={() => handleRecommendationClick("How much is USDT/NGN today?")}
-              className="bg-white border hover:border-[#075E54] text-slate-700 text-xs px-3 py-1.5 rounded-full shadow-sm transition-all"
-            >
-              🪙 Rates check
-            </button>
-          </div>
-
-          {/* Chat text input area styled like professional WhatsApp */}
-          <footer className="p-3 bg-[#f0f0f0] border-t border-slate-300 flex items-center gap-2.5 z-10 shrink-0">
-            {/* Direct voice simulation helper */}
-            <button
-              onClick={triggerAudioNoteSimulation}
-              disabled={isSimulatingAudio}
-              className={`w-11 h-11 rounded-full ${
-                isSimulatingAudio ? "bg-red-500 text-white animate-pulse" : "bg-slate-200 hover:bg-slate-300 text-slate-600"
-              } flex items-center justify-center transition-colors shadow-sm`}
-              title="Simulate Voice Command (Audio Notes)"
-            >
-              <Mic className="w-5 h-5" />
-            </button>
-
-            {/* Manual Verification or Document upload simulator trigger */}
-            <button
-              onClick={() => setShowKYCModal(true)}
-              className="w-11 h-11 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors shadow-sm"
-              title="Simulate ID KYC Upload Document"
-            >
-              <Paperclip className="w-5 h-5" />
-            </button>
-
-            {/* Primary input field */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSendMessage(inputValue);
-              }}
-              className="flex-1 flex gap-2"
-            >
-              <input
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Type a natural banking command (e.g. Airtime, Transfer, Card)..."
-                className="flex-grow bg-white border border-slate-200 focus:border-[#075E54] focus:ring-1 focus:ring-[#075E54] outline-none rounded-full px-5 py-3 text-sm text-slate-800 placeholder-slate-400 shadow-sm"
-              />
-
-              <button
-                type="submit"
-                disabled={!inputValue.trim()}
-                className="w-12 h-12 rounded-full bg-[#128C7E] hover:bg-[#075E54] disabled:bg-slate-300 disabled:cursor-not-allowed text-white flex items-center justify-center shadow-md transition-transform shrink-0"
-              >
-                <Send className="w-5 h-5" />
-              </button>
-            </form>
-          </footer>
-        </main>
+            ) : activeTab === "cards" ? (
+              <div className="flex-1 overflow-y-auto bg-slate-50 relative h-full">
+                <PrestigeCards
+                  cards={state.virtualCards}
+                  onIssueClick={() => setShowCardCreator(true)}
+                  onToggleFreeze={(id, currentlyFrozen) => toggleFreezeCard(id, currentlyFrozen)}
+                  nairaBalance={state.nairaWallet.balance}
+                />
+              </div>
+            ) : activeTab === "vtu" ? (
+              <div className="flex-1 overflow-y-auto bg-slate-50 relative h-full">
+                <TelecomRecharge
+                  vtuHistory={state.vtuPurchases || []}
+                  onPurchase={handlePurchaseVTU}
+                  nairaBalance={state.nairaWallet.balance}
+                />
+              </div>
+            ) : activeTab === "crypto" ? (
+              <div className="flex-1 overflow-y-auto bg-slate-50 relative h-full">
+                <CryptoBroker
+                  cryptoWallet={state.cryptoWallet}
+                  rates={rates}
+                  nairaBalance={state.nairaWallet.balance}
+                  onTradeCrypto={handleTradeCrypto}
+                />
+              </div>
+            ) : activeTab === "smm" ? (
+              <div className="flex-grow flex-1 overflow-y-auto bg-slate-50 relative h-full">
+                <SMMBooster
+                  campaigns={state.socialBoosts || []}
+                  onAddCampaign={handleAddCampaignSelected}
+                  nairaBalance={state.nairaWallet.balance}
+                />
+              </div>
+            ) : activeTab === "ledger" ? (
+              <div className="flex-1 overflow-y-auto bg-slate-50 relative h-full">
+                <AuditLedger transactions={state.transactions} />
+              </div>
+            ) : null}
+          </main>
         )}
 
         {/* ================= RIGHT PANEL: MARKET & LIVE ACTIVITIES ================= */}

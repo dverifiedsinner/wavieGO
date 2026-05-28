@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile state and credentials",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "kycLevel": { "type": "integer" },
+        "bvn": { "type": "string" },
+        "nin": { "type": "string" },
+        "profilePic": { "type": "string" },
+        "nairaWallet": { "type": "object" },
+        "dollarWallet": { "type": "object" },
+        "cryptoWallet": { "type": "object" }
+      },
+      "required": ["uid", "name", "phone", "email", "kycLevel"]
+    },
+    "VirtualCard": {
+      "title": "VirtualCard",
+      "description": "Prestige standard virtual dollar card detailed information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "cardNumber": { "type": "string" },
+        "expiry": { "type": "string" },
+        "cvv": { "type": "string" },
+        "label": { "type": "string" },
+        "limit": { "type": "number" },
+        "balance": { "type": "number" },
+        "spent": { "type": "number" },
+        "frozen": { "type": "boolean" },
+        "brand": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "cardNumber", "expiry", "cvv", "label", "limit", "balance", "spent", "frozen", "brand"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable audit ledger transaction logs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "type": { "type": "string" },
+        "description": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "type", "description", "amount", "currency", "date", "status"]
+    },
+    "SocialBoost": {
+      "title": "SocialBoost",
+      "description": "Social Media Booster campaigns state",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "platform": { "type": "string" },
+        "handle": { "type": "string" },
+        "count": { "type": "number" },
+        "cost": { "type": "number" },
+        "progress": { "type": "number" },
+        "status": { "type": "string" },
+        "date": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "platform", "handle", "count", "cost", "progress", "status", "date"]
+    },
+    "VTUPurchase": {
+      "title": "VTUPurchase",
+      "description": "VTU recharge carrier purchases log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "phone": { "type": "string" },
+        "provider": { "type": "string" },
+        "service": { "type": "string" },
+        "amount": { "type": "number" },
+        "details": { "type": "string" },
+        "date": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "phone", "provider", "service", "amount", "details", "date"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single banking chat system stream message",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sender": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "status": { "type": "string" },
+        "isAudio": { "type": "boolean" },
+        "voiceDuration": { "type": "string" }
+      },
+      "required": ["id", "sender", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Root user profile status and wallet balance reserves."
+    },
+    "users/{userId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Chat stream dialogues with the automated banking agent."
+    },
+    "users/{userId}/virtualCards/{cardId}": {
+      "schema": "VirtualCard",
+      "description": "Issued sub-merchant prepaid dollar cards."
+    },
+    "users/{userId}/transactions/{txId}": {
+      "schema": "Transaction",
+      "description": "Dynamic transactions stream."
+    },
+    "users/{userId}/socialBoosts/{boostId}": {
+      "schema": "SocialBoost",
+      "description": "Campaign boosts record logs."
+    },
+    "users/{userId}/vtuPurchases/{vtuId}": {
+      "schema": "VTUPurchase",
+      "description": "Airtime and utility recharges logs."
+    }
+  }
+}

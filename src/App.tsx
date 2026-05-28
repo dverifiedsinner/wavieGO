@@ -47,6 +47,10 @@ import {
   CryptoWallet
 } from "./types";
 
+// --- DATABASE INTEGRATION DRIVERS ---
+import { db, OperationType, handleFirestoreError } from "./lib/firebase";
+import { doc, setDoc, getDoc, collection, onSnapshot } from "firebase/firestore";
+
 // --- IMPORT HIGH END MODULAR 3D PORTAL METRICS COMPONENTS ---
 import NavigationSidebar from "./components/NavigationSidebar";
 import DashboardChat from "./components/DashboardChat";
@@ -312,6 +316,121 @@ export default function App() {
   };
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // --- DATABASE PERSISTENCE ENGINE & REFS ---
+  const isInitialLoadRef = useRef(true);
+
+  // Load user data from Firestore when authenticated
+  useEffect(() => {
+    if (!isAuthenticated) {
+      isInitialLoadRef.current = true;
+      return;
+    }
+
+    const userKey = state.user.email ? state.user.email.replace(/[.@]/g, '_') : "guest_user";
+    const userDocRef = doc(db, "users", userKey);
+
+    const loadInitialData = async () => {
+      try {
+        const snap = await getDoc(userDocRef);
+        if (snap.exists()) {
+          const loadedState = snap.data() as WavieState;
+          
+          // Guard incoming loaded state structure to ensure backwards compatibility
+          setState({
+            user: { ...state.user, ...loadedState.user },
+            nairaWallet: { ...state.nairaWallet, ...loadedState.nairaWallet },
+            dollarWallet: { ...state.dollarWallet, ...loadedState.dollarWallet },
+            virtualCards: loadedState.virtualCards || state.virtualCards,
+            cryptoWallet: { ...state.cryptoWallet, ...loadedState.cryptoWallet },
+            transactions: loadedState.transactions || state.transactions,
+            socialBoosts: loadedState.socialBoosts || state.socialBoosts,
+            vtuPurchases: loadedState.vtuPurchases || state.vtuPurchases,
+            adminConfig: { ...state.adminConfig, ...loadedState.adminConfig }
+          });
+        } else {
+          // Sync current offline state to database
+          await setDoc(userDocRef, state);
+        }
+      } catch (e) {
+        handleFirestoreError(e, OperationType.GET, `users/${userKey}`);
+      } finally {
+        isInitialLoadRef.current = false;
+      }
+    };
+
+    if (isInitialLoadRef.current) {
+      loadInitialData();
+    }
+  }, [isAuthenticated, state.user.email]);
+
+  // Sync state modifications to Firestore
+  useEffect(() => {
+    if (!isAuthenticated || isInitialLoadRef.current) return;
+
+    const userKey = state.user.email ? state.user.email.replace(/[.@]/g, '_') : "guest_user";
+    const userDocRef = doc(db, "users", userKey);
+
+    const timer = setTimeout(async () => {
+      try {
+        await setDoc(userDocRef, state);
+        console.log("Database synchronized successfully.");
+      } catch (e) {
+        handleFirestoreError(e, OperationType.WRITE, `users/${userKey}`);
+      }
+    }, 1200); // 1.2s debounce to throttle write queries
+
+    return () => clearTimeout(timer);
+  }, [
+    isAuthenticated,
+    state.user.email,
+    state.user.kycLevel,
+    state.nairaWallet.balance,
+    state.dollarWallet.balance,
+    state.virtualCards.length,
+    state.transactions.length,
+    state.socialBoosts.length,
+    state.vtuPurchases.length,
+    state.cryptoWallet.USDT,
+    state.cryptoWallet.BTC,
+    state.cryptoWallet.ETH
+  ]);
+
+  // Real-time Chat Messages Database Sync
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const userKey = state.user.email ? state.user.email.replace(/[.@]/g, '_') : "guest_user";
+    const messagesColRef = collection(db, "users", userKey, "messages");
+
+    const unsubscribe = onSnapshot(messagesColRef, (snap) => {
+      const list: ChatMessage[] = [];
+      snap.forEach((doc) => {
+        list.push(doc.data() as ChatMessage);
+      });
+
+      if (list.length > 0) {
+        // Sort messaging thread reliably
+        list.sort((a: any, b: any) => (a.createdAt || 0) - (b.createdAt || 0));
+        setMessages(list);
+      } else {
+        // Seed default chat if base is empty
+        const defaultG = {
+          id: "m-1",
+          sender: "bot",
+          text: "👋 Hey **Tunde**! Welcome to **WavieBank** AI Chat Core. \n\nI can help you do your banking, buy airtime/data, get clean **USD Virtual Cards**, trade crypto safely, and even boost your social media handles (IG, TikTok, Twitter/X) in Nigeria & Africa!\n\n💡 *Try asking me:* \n• 'Show my dollar and naira wallet balances'\n• 'Buy ₦2,000 MTN airtime for +2348123456789'\n• 'Create a dollar virtual card with $200'\n• 'How much is USDT/NGN today?'\n• 'Boost my Instagram handle @tunde_agency with 500 followers'",
+          timestamp: "18:30",
+          status: "read",
+          createdAt: Date.now()
+        } as any;
+        setDoc(doc(db, "users", userKey, "messages", "m-1"), defaultG);
+      }
+    }, (err) => {
+      handleFirestoreError(err, OperationType.LIST, `users/${userKey}/messages`);
+    });
+
+    return () => unsubscribe();
+  }, [isAuthenticated, state.user.email]);
 
   // --- FLASHING RATES ---
   const [rates, setRates] = useState<any>({
@@ -825,6 +944,8 @@ export default function App() {
   const handleSendMessage = async (textToSend: string) => {
     if (!textToSend.trim()) return;
 
+    const userKey = state.user.email ? state.user.email.replace(/[.@]/g, '_') : "guest_user";
+
     const userMsg: ChatMessage = {
       id: `m-usr-${Date.now()}`,
       sender: "user",
@@ -833,15 +954,29 @@ export default function App() {
       status: "sent"
     };
 
-    setMessages((prev) => [...prev, userMsg]);
     setInputValue("");
     setIsTyping(true);
 
+    try {
+      await setDoc(doc(db, "users", userKey, "messages", userMsg.id), {
+        ...userMsg,
+        createdAt: Date.now()
+      });
+    } catch (e) {
+      console.error(e);
+    }
+
     // Dynamic fake delivery tick
-    setTimeout(() => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === userMsg.id ? { ...m, status: "delivered" as const } : m))
-      );
+    setTimeout(async () => {
+      try {
+        await setDoc(doc(db, "users", userKey, "messages", userMsg.id), {
+          ...userMsg,
+          status: "delivered",
+          createdAt: Date.now()
+        });
+      } catch (e) {
+        console.error(e);
+      }
     }, 600);
 
     try {
@@ -860,9 +995,15 @@ export default function App() {
       setIsTyping(false);
 
       // Add double blue tick
-      setMessages((prev) =>
-        prev.map((m) => (m.id === userMsg.id ? { ...m, status: "read" as const } : m))
-      );
+      try {
+        await setDoc(doc(db, "users", userKey, "messages", userMsg.id), {
+          ...userMsg,
+          status: "read",
+          createdAt: Date.now()
+        });
+      } catch (e) {
+        console.error(e);
+      }
 
       // Add Bot response
       const botMsg: ChatMessage = {
@@ -872,7 +1013,14 @@ export default function App() {
         timestamp: new Date().toTimeString().slice(0, 5)
       };
 
-      setMessages((prev) => [...prev, botMsg]);
+      try {
+        await setDoc(doc(db, "users", userKey, "messages", botMsg.id), {
+          ...botMsg,
+          createdAt: Date.now()
+        });
+      } catch (e) {
+        console.error(e);
+      }
 
       // Execute extracted back-office banking changes
       if (data.actions && data.actions.length > 0) {
@@ -881,15 +1029,22 @@ export default function App() {
     } catch (err) {
       console.error(err);
       setIsTyping(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `m-err-${Date.now()}`,
-          sender: "bot",
-          text: "🚨 *Engine Warning*: Connection timeout. Keep in mind, you can use the quick actions panel in the right sidebar or deposit funds directly!",
-          timestamp: new Date().toTimeString().slice(0, 5)
-        }
-      ]);
+
+      const botMsg: ChatMessage = {
+        id: `m-err-${Date.now()}`,
+        sender: "bot",
+        text: "🚨 *Engine Warning*: Connection timeout. Keep in mind, you can use the quick actions panel in the navigation menu or deposit funds directly!",
+        timestamp: new Date().toTimeString().slice(0, 5)
+      };
+
+      try {
+        await setDoc(doc(db, "users", userKey, "messages", botMsg.id), {
+          ...botMsg,
+          createdAt: Date.now()
+        });
+      } catch (e) {
+        console.error(e);
+      }
     }
   };
 
@@ -1569,199 +1724,21 @@ export default function App() {
 
       {/* Main Container mirroring "Professional Polish" specifications */}
       <div className="w-full max-w-[1440px] xl:h-[860px] h-auto bg-slate-50 flex flex-col xl:flex-row font-sans overflow-hidden border border-slate-800/10 rounded-none lg:rounded-[28px] shadow-2xl relative">
-        {/* ================= LEFT SIDEBAR: WHATSAPP CHAT LIST ================= */}
-        <aside className="w-full xl:w-[380px] bg-white border-r border-[#e9edef] flex flex-col shrink-0 overflow-hidden h-full">
-          {/* PROFILE TOP BAR */}
-          <header className="bg-[#f0f2f5] px-4 py-3 flex items-center justify-between border-b border-[#e9edef] select-none shrink-0">
-            <div className="flex items-center gap-3">
-              <img
-                src={state.user.profilePic || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120"}
-                alt={state.user.name}
-                className="w-10 h-10 rounded-full object-cover border border-emerald-500/20"
-                referrerPolicy="no-referrer"
-              />
-              <div>
-                <p className="text-xs font-bold text-slate-800 uppercase leading-tight tracking-tight">{state.user.name}</p>
-                <span className="text-[9px] font-extrabold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded uppercase mt-0.5 block w-max leading-none">
-                  Tier {state.user.kycLevel}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {state.user.kycLevel < 3 && (
-                <button
-                  onClick={() => setShowKYCModal(true)}
-                  className="bg-[#075E54] hover:bg-[#128C7E] text-white text-[10px] font-black px-2.5 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all shrink-0"
-                  title="Verify BVN / NIN to upgrade Tier 3 limit"
-                >
-                  <UserCheck className="w-3" /> Upgrade
-                </button>
-              )}
-              <button
-                onClick={handleLogout}
-                className="p-1.5 hover:bg-slate-200/85 rounded-full text-slate-600 transition-colors cursor-pointer shrink-0"
-                title="Sign Out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-          </header>
-
-          {/* SEARCH BOX */}
-          <div className="bg-white p-2 border-b border-[#f0f2f5] select-none shrink-0">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search command or service chat..."
-                value={chatSearch}
-                onChange={(e) => setChatSearch(e.target.value)}
-                className="w-full bg-[#f0f2f5] text-xs text-slate-850 pl-10 pr-4 py-2 rounded-lg outline-none focus:bg-white focus:ring-1 focus:ring-emerald-500/30 font-sans border border-transparent focus:border-emerald-500/20"
-              />
-              {chatSearch && (
-                <button
-                  onClick={() => setChatSearch("")}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* CHATS ITERATION */}
-          <div className="flex-1 overflow-y-auto divide-y divide-[#f0f2f5] scrollbar-none bg-white">
-            {[
-              {
-                id: "dashboard",
-                name: "💬 Wavie AI Banking Bot",
-                desc: isTyping ? "Typing..." : "Ask me to fund, check rates, or issue...",
-                avatar: "🤖",
-                avatarBg: "bg-gradient-to-tr from-emerald-600 to-teal-700",
-                time: "Just now",
-                badge: "Verified"
-              },
-              {
-                id: "wallets",
-                name: "🇳🇬 Naira & USD Wallets",
-                desc: `Naira: ₦${state.nairaWallet.balance.toLocaleString()} • USD: $${state.dollarWallet.balance.toLocaleString()}`,
-                avatar: "🇳🇬",
-                avatarBg: "bg-emerald-800",
-                time: "Active"
-              },
-              {
-                id: "cards",
-                name: "💳 USD Virtual Cards Manager",
-                desc: state.virtualCards.length > 0
-                  ? `${state.virtualCards.length} Cards Active`
-                  : "Generate Prestige Visa Card...",
-                avatar: "💳",
-                avatarBg: "bg-indigo-900",
-                time: "Global"
-              },
-              {
-                id: "vtu",
-                name: "📱 Airtime, Data, VTU Portal",
-                desc: state.vtuPurchases?.length > 0
-                  ? `Last: ${state.vtuPurchases[0].provider} ${state.vtuPurchases[0].service}`
-                  : "Topup airtime or data instantly",
-                avatar: "📱",
-                avatarBg: "bg-sky-700",
-                time: "Sandbox"
-              },
-              {
-                id: "crypto",
-                name: "🪙 Crypto Brokerage Swap",
-                desc: `USDT: $${state.cryptoWallet.USDT} • BTC: ${state.cryptoWallet.BTC.toFixed(3)}`,
-                avatar: "🪙",
-                avatarBg: "bg-amber-600",
-                time: "Broker"
-              },
-              {
-                id: "smm",
-                name: "🚀 Social Media Booster",
-                desc: state.socialBoosts?.length > 0 
-                  ? `Active boosting campaigns` 
-                  : "Instant page followers campaigns...",
-                avatar: "🚀",
-                avatarBg: "bg-rose-600",
-                time: "API"
-              },
-              {
-                id: "ledger",
-                name: "📁 Compliance Audit Ledger",
-                desc: `${state.transactions.length} verified immutable logs`,
-                avatar: "📁",
-                avatarBg: "bg-slate-600",
-                time: "Secure"
-              },
-              {
-                id: "admin",
-                name: "🔧 API Vendor Back-Office",
-                desc: `Active API Nodes & JWTs`,
-                avatar: "🔧",
-                avatarBg: "bg-blue-900",
-                time: "Admin"
-              }
-            ]
-            .filter(chat =>
-              chat.name.toLowerCase().includes(chatSearch.toLowerCase()) ||
-              chat.desc.toLowerCase().includes(chatSearch.toLowerCase())
-            )
-            .map((chat) => {
-              const isActive = (activeTab === chat.id && !isAdminMode) || (chat.id === "admin" && isAdminMode);
-              return (
-                <button
-                  key={chat.id}
-                  onClick={() => {
-                    if (chat.id === "admin") {
-                      setIsAdminMode(true);
-                      setAdminActiveTab("cards");
-                    } else {
-                      setIsAdminMode(false);
-                      setActiveTab(chat.id as any);
-                    }
-                  }}
-                  className={`w-full text-left p-3.5 flex items-center gap-3.5 transition-colors cursor-pointer relative ${
-                    isActive ? "bg-slate-100" : "hover:bg-slate-50/70"
-                  }`}
-                >
-                  {isActive && (
-                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#128C7E]" />
-                  )}
-
-                  <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xl shadow-sm shrink-0 ${chat.avatarBg} text-white font-bold`}>
-                    {chat.avatar}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-bold text-slate-800 text-[13px] truncate tracking-tight flex items-center gap-1">
-                        {chat.name}
-                        {chat.id === "dashboard" && (
-                          <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block border-2 border-white" />
-                        )}
-                      </h4>
-                      <span className="text-[9.5px] text-slate-400 font-medium font-mono shrink-0">{chat.time}</span>
-                    </div>
-                    <p className="text-xs text-slate-500 truncate mt-0.5 leading-normal font-sans">
-                      {chat.desc}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* BOTTOM BANNER */}
-          <div className="p-3 bg-emerald-50/50 border-t border-[#f0f2f5] text-[11px] text-[#075E54] select-none font-medium shrink-0">
-            <div className="flex items-center gap-1.5 leading-none">
-              <span className="h-1.5 w-1.5 bg-emerald-600 rounded-full animate-pulse" />
-              <span>Channels synchronized with Lagos node • 100% SLA</span>
-            </div>
-          </div>
-        </aside>
+        {/* ================= LEFT SIDEBAR: NEW ADAPTIVE NAVIGATION MENU ================= */}
+        <NavigationSidebar
+          activeTab={activeTab}
+          setActiveTab={(tab) => {
+            if (tab === "admin") {
+              setIsAdminMode(true);
+            } else {
+              setIsAdminMode(false);
+              setActiveTab(tab);
+            }
+          }}
+          user={state.user}
+          setShowKYCModal={setShowKYCModal}
+          handleLogout={handleLogout}
+        />
 
         {/* ================= MIDDLE: WHATSAPP CHAT INTERFACE SIMULATOR OR ADMIN BACK-OFFICE ================= */}
         {isAdminMode ? (
@@ -2745,8 +2722,8 @@ export default function App() {
           </main>
         )}
 
-        {/* ================= RIGHT PANEL: MARKET & LIVE ACTIVITIES ================= */}
-        <aside className="w-full xl:w-80 bg-white border-l border-slate-200 flex flex-col p-6 shrink-0">
+        {/* ================= RIGHT PANEL: HIDE MARKET & LIVE ACTIVITIES ================= */}
+        <aside className="hidden">
           {/* Live Platform Rates Exchange */}
           <div className="mb-6">
             <div className="flex items-center justify-between mb-3 text-slate-400">

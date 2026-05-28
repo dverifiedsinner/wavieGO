@@ -1,0 +1,6 @@
+{
+  "name": "WavieBank",
+  "description": "AI-Powered WhatsApp Digital Banking Platform. Simulates conversational banking, local and international transfers, virtual USD cards, crypto trading, social media boosting, and smart agents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

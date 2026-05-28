@@ -8,7 +8,8 @@ import {
   Globe,
   FileText,
   Settings,
-  UserCheck
+  UserCheck,
+  LogOut
 } from "lucide-react";
 import { UserProfile } from "../types";
 
@@ -17,13 +18,15 @@ interface NavigationSidebarProps {
   setActiveTab: (tab: any) => void;
   user: UserProfile;
   setShowKYCModal: (show: boolean) => void;
+  handleLogout?: () => void;
 }
 
 export default function NavigationSidebar({
   activeTab,
   setActiveTab,
   user,
-  setShowKYCModal
+  setShowKYCModal,
+  handleLogout
 }: NavigationSidebarProps) {
   const menuItems = [
     { id: "dashboard", label: "Dashboard", desc: "AI Assistant Engine", icon: Bot, color: "text-emerald-400 group-hover:text-emerald-300" },
@@ -140,15 +143,27 @@ export default function NavigationSidebar({
             </div>
           </div>
 
-          {user.kycLevel < 3 && (
-            <button
-              onClick={() => setShowKYCModal(true)}
-              className="bg-teal-500 hover:bg-teal-400 text-slate-950 text-[10px] font-extrabold px-2 py-1.5 rounded-lg flex items-center gap-1 transition-all shadow-[0_0_12px_rgba(20,184,166,0.25)] shrink-0 cursor-pointer hover:scale-105"
-              title="Secure BVN/NIN for tier expansions"
-            >
-              <UserCheck className="w-3 h-3" /> Lift Limits
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {user.kycLevel < 3 && (
+              <button
+                onClick={() => setShowKYCModal(true)}
+                className="bg-teal-500 hover:bg-teal-400 text-slate-950 text-[10px] font-extrabold px-2 py-1.5 rounded-lg flex items-center gap-1 transition-all shadow-[0_0_12px_rgba(20,184,166,0.25)] cursor-pointer hover:scale-105"
+                title="Secure BVN/NIN for tier expansions"
+              >
+                <UserCheck className="w-3 h-3" /> Lift Limits
+              </button>
+            )}
+
+            {handleLogout && (
+              <button
+                onClick={handleLogout}
+                className="p-1.5 bg-rose-500/10 hover:bg-rose-500/25 border border-rose-500/15 text-rose-450 hover:text-rose-400 rounded-lg transition-all cursor-pointer"
+                title="Secure Sign Out"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </aside>

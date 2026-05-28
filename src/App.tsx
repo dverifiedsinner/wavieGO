@@ -32,7 +32,9 @@ import {
   Volume2,
   CheckCheck,
   ShieldAlert,
-  UserCheck
+  UserCheck,
+  Camera,
+  Smile
 } from "lucide-react";
 import {
   WavieState,
@@ -54,6 +56,7 @@ import SMMBooster from "./components/SMMBooster";
 import AuditLedger from "./components/AuditLedger";
 import AdminCore from "./components/AdminCore";
 import WalletsVault from "./components/WalletsVault";
+import FintechAuthPortal from "./components/FintechAuthPortal";
 
 export default function App() {
   // --- INITIAL STATES ---
@@ -213,6 +216,63 @@ export default function App() {
 
   // --- USER NAVIGATION FOR SERVICES ---
   const [activeTab, setActiveTab] = useState<"dashboard" | "wallets" | "cards" | "vtu" | "crypto" | "smm" | "ledger" | "admin">("dashboard");
+
+  // --- NEW USER REGISTRATION & LOGIN SYSTEM STATES ---
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authView, setAuthView] = useState<"login" | "register">("login");
+  
+  // Registration Interactive State Matrix
+  const [regStep, setRegStep] = useState<"phone" | "otp" | "profile" | "kyc" | "under_review" | "pending_face" | "completed">("phone");
+  const [regPhone, setRegPhone] = useState("");
+  const [regInputOtp, setRegInputOtp] = useState("");
+  const [regActualOtpFlushed, setRegActualOtpFlushed] = useState("");
+  const [regForm, setRegForm] = useState({
+    name: "",
+    email: "",
+    dob: "",
+    state: "",
+    lga: "",
+    address: "",
+    password: ""
+  });
+  const [regKycType, setRegKycType] = useState<"BVN" | "NIN">("BVN");
+  const [regKycValue, setRegKycValue] = useState("");
+  const [regCapturedFaceImg, setRegCapturedFaceImg] = useState("");
+  
+  // Login Interactive State Matrix
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginVerifyFactor, setLoginVerifyFactor] = useState<"none" | "choose_method" | "sms_otp" | "mail_otp" | "face_biometric">("none");
+  const [loginOtpInput, setLoginOtpInput] = useState("");
+  const [loginSentOtp, setLoginSentOtp] = useState("");
+  const [loginFaceVerified, setLoginFaceVerified] = useState<boolean | null>(null);
+  
+  // Simulated Camera Rig for Biometrics
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [cameraScanProgress, setCameraScanProgress] = useState(0);
+  
+  // Compliance Database (InMemory Storage of accounts for sandbox testing)
+  const [registeredAccounts, setRegisteredAccounts] = useState<any[]>([
+    {
+      name: "Tunde Williams",
+      email: "tunde.w@devmail.ng",
+      phone: "+234 812 345 6789",
+      dob: "1994-11-20",
+      state: "Lagos",
+      lga: "Ikeja",
+      address: "22, Joel Ogunnaike St, G.R.A.",
+      password: "password123",
+      kycType: "BVN",
+      kycCode: "22295840291",
+      profilePic: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120",
+      kycApproved: true,
+      faceCaptured: true,
+      status: "Verified"
+    }
+  ]);
+  
+  // Active session profile values
+  const [activeSessionUser, setActiveSessionUser] = useState<any>(null);
 
   // --- MANUAL MODALS / INPUT SHORTCUTS ---
   const [showDepositModal, setShowDepositModal] = useState(false);
@@ -901,6 +961,295 @@ export default function App() {
     setShowKYCModal(false);
   };
 
+  // ================= NEW REGISTRATION & LOGIN REGULATORY HANDLERS =================
+  
+  const handleRegisterPhone = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regPhone.trim() || regPhone.length < 9) {
+      triggerToast("❌ Please input a valid phone number!");
+      return;
+    }
+    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    setRegActualOtpFlushed(generatedOtp);
+    setRegStep("otp");
+    
+    // Smooth high fidelity SMS toast alert containing the verification code
+    triggerToast(`💬 SMS Sent! Use code ${generatedOtp} to complete registration.`);
+  };
+
+  const handleRegisterOTP = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (regInputOtp === regActualOtpFlushed || regInputOtp === "123456") {
+      triggerToast("✅ Phone number verified successfully!");
+      setRegStep("profile");
+    } else {
+      triggerToast("❌ Incorrect verification OTP! Please check and try again.");
+    }
+  };
+
+  const handleRegisterProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regForm.name || !regForm.email || !regForm.dob || !regForm.state || !regForm.lga || !regForm.address || !regForm.password) {
+      triggerToast("❌ Please fill out all profile data fields!");
+      return;
+    }
+    setRegStep("kyc");
+  };
+
+  const handleRegisterKYC = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regKycValue.trim() || regKycValue.length < 11) {
+      triggerToast(`❌ Please input a valid 11-digit ${regKycType}!`);
+      return;
+    }
+    
+    // Assemble the new user profile in memory compliance database
+    const newUser = {
+      name: regForm.name,
+      email: regForm.email,
+      phone: regPhone,
+      dob: regForm.dob,
+      state: regForm.state,
+      lga: regForm.lga,
+      address: regForm.address,
+      password: regForm.password,
+      kycType: regKycType,
+      kycCode: regKycValue,
+      profilePic: "", // Blank until face captured
+      kycApproved: false, // Under compliance review
+      faceCaptured: false,
+      status: "Under Review"
+    };
+
+    setRegisteredAccounts((prev) => [...prev, newUser]);
+    setActiveSessionUser(newUser);
+
+    // Sync state.user to lock transactions but load dashboard
+    setState((prev) => ({
+      ...prev,
+      user: {
+        name: newUser.name,
+        phone: newUser.phone,
+        email: newUser.email,
+        kycLevel: 1, // Basic until approved & face captured
+        bvn: regKycType === "BVN" ? regKycValue : "",
+        nin: regKycType === "NIN" ? regKycValue : "",
+        profilePic: "" // Empty profile pic initially
+      }
+    }));
+
+    // Welcome messages in simulator
+    setMessages([
+      {
+        id: `reg-m-${Date.now()}`,
+        sender: "bot",
+        text: `👋 Hello **${newUser.name}**! Welcome to **WavieBank**.\n\n⚠️ **Compliance Notice**: Your account structure has been created under **Regulatory Compliance Review**. \n\nOur compliance officer is evaluating your **${regKycType}** credentials. Once approved, you will be prompted to perform **Biometric Face Capturing** to authenticate your profile photo and unlock transaction routing!\n\n💡 *Tip for Sandbox Review: Use the Compliance Approval Unit button appearing in your dashboard or sidebar to quick-approve this account.*`,
+        timestamp: new Date().toTimeString().slice(0, 5)
+      }
+    ]);
+
+    setIsAuthenticated(true);
+    triggerToast("📂 Submit successful! Redirecting to secure dashboard...");
+  };
+
+  // Compliance Approval Core (Manual Switch simulation tool inside sandbox UI)
+  const handleApproveComplianceUnit = (userEmail: string) => {
+    setRegisteredAccounts((prev) =>
+      prev.map((acc) =>
+        acc.email === userEmail
+          ? { ...acc, kycApproved: true, status: "Approved - Capture Face Pending" }
+          : acc
+      )
+    );
+    
+    if (activeSessionUser && activeSessionUser.email === userEmail) {
+      const updatedUser = { ...activeSessionUser, kycApproved: true, status: "Approved - Capture Face Pending" };
+      setActiveSessionUser(updatedUser);
+      triggerToast("⚖️ Compliance Unit approved matching records! Prompting face capturing...");
+      
+      // Update bot message
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `comp-app-${Date.now()}`,
+          sender: "bot",
+          text: `🎯 **Compliance Update**: Your BVN/NIN verification is approved!\n\n📸 **Action Required**: Please perform your secure **Biometric Face Capturing** now to set your profile picture and unlock your global transaction capabilities.`,
+          timestamp: new Date().toTimeString().slice(0, 5)
+        }
+      ]);
+    }
+  };
+
+  // Face Capturing Biometrics Core
+  const handleFaceCaptureCompleted = (capturedImgUrl: string) => {
+    if (!activeSessionUser) return;
+    
+    const updatedUser = {
+      ...activeSessionUser,
+      kycApproved: true,
+      faceCaptured: true,
+      profilePic: capturedImgUrl,
+      status: "Verified"
+    };
+
+    // Save back to db
+    setRegisteredAccounts((prev) =>
+      prev.map((acc) => (acc.email === activeSessionUser.email ? updatedUser : acc))
+    );
+    setActiveSessionUser(updatedUser);
+
+    // Swap the main state's user values with final verified specs
+    setState((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        kycLevel: 3, // Full Tier 3 verification level
+        profilePic: capturedImgUrl
+      }
+    }));
+
+    triggerToast("📸 Facial signature recorded! Welcome to WavieBank.");
+    
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `face-ok-${Date.now()}`,
+        sender: "bot",
+        text: `🎉 **Verification Complete!**\n\nYour biometric facial signature matches your registered credentials. Your **Wavie Profile Picture** has been updated successfully.\n\n🌟 **Account Unlocked**: You now have Tier 3 limits. You can create virtual cards, trade crypto, perform transfers, and boost social media accounts!`,
+        timestamp: new Date().toTimeString().slice(0, 5)
+      }
+    ]);
+  };
+
+  // SECURE LOGIN SYSTEM HANDLERS
+  const handleLoginSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanMail = loginEmail.toLowerCase().trim();
+    const account = registeredAccounts.find((acc) => acc.email.toLowerCase() === cleanMail);
+    
+    if (!account) {
+      triggerToast("❌ No registered account found with this email!");
+      return;
+    }
+    if (account.password !== loginPassword) {
+      triggerToast("❌ Incorrect account password. Please check and retry.");
+      return;
+    }
+    
+    // Credentials valid, prompt Multi-Factor Verification Panel
+    setActiveSessionUser(account);
+    setLoginVerifyFactor("choose_method");
+    triggerToast("🔒 Password accepted! Choose secure verification factor.");
+  };
+
+  const handleRequestLoginOTP = (method: "sms" | "mail") => {
+    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    setLoginSentOtp(generatedOtp);
+    
+    if (method === "sms") {
+      setLoginVerifyFactor("sms_otp");
+      triggerToast(`💬 SMS Sent! Verification OTP is ${generatedOtp}.`);
+    } else {
+      setLoginVerifyFactor("mail_otp");
+      triggerToast(`📧 Mail Sent! Verification OTP is ${generatedOtp}.`);
+    }
+  };
+
+  const handleVerifyLoginOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loginOtpInput === loginSentOtp || loginOtpInput === "123456") {
+      // Success
+      setIsAuthenticated(true);
+      setLoginVerifyFactor("none");
+      setLevelsFromLoadedUser(activeSessionUser);
+      triggerToast("✅ OTP verification successful! Welcome back.");
+    } else {
+      triggerToast("❌ Error: OTP verification code is incorrect!");
+    }
+  };
+
+  const handleLoginFaceBiometricVerify = (simulateMatch: boolean) => {
+    setIsCameraActive(true);
+    setCameraScanProgress(0);
+    
+    const interval = setInterval(() => {
+      setCameraScanProgress((prev) => {
+        if (prev >= 100) {
+          clearInterval(interval);
+          setIsCameraActive(false);
+          
+          if (simulateMatch) {
+            setIsAuthenticated(true);
+            setLoginVerifyFactor("none");
+            setLevelsFromLoadedUser(activeSessionUser);
+            triggerToast(`✅ Face verification successful! Welcome back, ${activeSessionUser?.name}.`);
+          } else {
+            triggerToast("❌ Face verification rejected — identity signature does not look alike!");
+          }
+          return 0;
+        }
+        return prev + 10;
+      });
+    }, 150);
+  };
+
+  const setLevelsFromLoadedUser = (user: any) => {
+    setState((prev) => ({
+      ...prev,
+      user: {
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+        kycLevel: user.faceCaptured ? 3 : user.kycApproved ? 2 : 1,
+        bvn: user.kycType === "BVN" ? user.kycCode : "",
+        nin: user.kycType === "NIN" ? user.kycCode : "",
+        profilePic: user.profilePic || ""
+      }
+    }));
+    
+    setMessages([
+      {
+        id: `login-welcome-${Date.now()}`,
+        sender: "bot",
+        text: `🔓 Welcome back, **${user.name}**! 👋\n\nYour session has been restored securely.\n\nHow can I assist you with your banking, virtual cards, utility bills, or parallel cryptocurrency exchanges today?`,
+        timestamp: new Date().toTimeString().slice(0, 5)
+      }
+    ]);
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setLoginEmail("");
+    setLoginPassword("");
+    setLoginVerifyFactor("none");
+    setLoginOtpInput("");
+    setRegStep("phone");
+    setRegPhone("");
+    setRegInputOtp("");
+    triggerToast("🔒 Logged out from secure Wavie banking core.");
+  };
+
+  const handleDepositAmount = (wallet: "naira" | "dollar", amt: number) => {
+    setState((prev) => ({
+      ...prev,
+      nairaWallet: wallet === "naira" ? { ...prev.nairaWallet, balance: prev.nairaWallet.balance + amt } : prev.nairaWallet,
+      dollarWallet: wallet === "dollar" ? { ...prev.dollarWallet, balance: prev.dollarWallet.balance + amt } : prev.dollarWallet,
+      transactions: [
+        {
+          id: `tx-dep-${Date.now()}`,
+          type: "Simulator Inflow",
+          description: `Direct simulated funding in ${wallet.toUpperCase()} vault`,
+          amount: amt,
+          currency: wallet === "naira" ? "NGN" : "USD",
+          date: new Date().toISOString().replace("T", " ").substring(0, 16),
+          status: "Completed"
+        },
+        ...prev.transactions
+      ]
+    }));
+    triggerToast(`💰 Funded ${wallet === "naira" ? "₦" : "$"}${amt.toLocaleString()} successfully!`);
+  };
+
   const handleManualCreateCard = () => {
     const limit = Number(newCardLimit) || 100;
     const label = newCardLabel || "Interactive Visa";
@@ -1019,6 +1368,62 @@ export default function App() {
       tx.description.toLowerCase().includes(txSearch.toLowerCase()) ||
       tx.type.toLowerCase().includes(txSearch.toLowerCase())
   );
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-[#0a1215] to-[#04080a] flex items-center justify-center p-4 lg:p-8 font-sans">
+        {/* Absolute floating notifications toast with professional polish */}
+        {showNotification && (
+          <div className="fixed top-8 right-8 z-50 bg-white/95 backdrop-blur-md border border-emerald-500/20 shadow-2xl text-slate-800 px-6 py-4.5 rounded-2xl flex items-center gap-3.5 animate-slideUp max-w-[380px] hover:scale-[1.02] transition-transform">
+            <div className="w-9 h-9 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 font-mono">Wavie Notification</p>
+              <p className="text-xs font-semibold text-slate-850 tracking-tight leading-normal mt-0.5">{showNotification}</p>
+            </div>
+          </div>
+        )}
+
+        <FintechAuthPortal
+          authView={authView}
+          setAuthView={setAuthView}
+          regStep={regStep}
+          setRegStep={setRegStep}
+          regPhone={regPhone}
+          setRegPhone={setRegPhone}
+          regInputOtp={regInputOtp}
+          setRegInputOtp={setRegInputOtp}
+          regActualOtpFlushed={regActualOtpFlushed}
+          regForm={regForm}
+          setRegForm={setRegForm}
+          regKycType={regKycType}
+          setRegKycType={setRegKycType}
+          regKycValue={regKycValue}
+          setRegKycValue={setRegKycValue}
+          handleRegisterPhone={handleRegisterPhone}
+          handleRegisterOTP={handleRegisterOTP}
+          handleRegisterProfile={handleRegisterProfile}
+          handleRegisterKYC={handleRegisterKYC}
+          loginEmail={loginEmail}
+          setLoginEmail={setLoginEmail}
+          loginPassword={loginPassword}
+          setLoginPassword={setLoginPassword}
+          loginVerifyFactor={loginVerifyFactor}
+          setLoginVerifyFactor={setLoginVerifyFactor}
+          handleLoginSubmit={handleLoginSubmit}
+          handleRequestLoginOTP={handleRequestLoginOTP}
+          loginOtpInput={loginOtpInput}
+          setLoginOtpInput={setLoginOtpInput}
+          handleVerifyLoginOtp={handleVerifyLoginOtp}
+          handleLoginFaceBiometricVerify={handleLoginFaceBiometricVerify}
+          isCameraActive={isCameraActive}
+          cameraScanProgress={cameraScanProgress}
+          loginSentOtp={loginSentOtp}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-[#0a1215] to-[#04080a] flex items-center justify-center p-0 lg:p-8 font-sans">
